@@ -23,6 +23,10 @@ npm run build:trading-web
 
 The admin app defaults to Vite port 8080; the trading runtime defaults to port 5000. Local Supabase Edge Functions are expected at `127.0.0.1:54321` when testing the complete auth flow.
 
+### Vercel admin build
+
+The Vercel project uses `deriv-sites-ui-kit-main` as its root directory. Its package specifies Node 22, which Vercel supports; the separate trading runtime still targets Node 20, so npm may warn about that workspace during the admin install. Keep optional dependencies enabled: SWC and esbuild need platform-specific binaries on the Linux build machine. After updating the lockfile, run `node scripts/check-native-lock.cjs` to check those entries. The repository also contains an unrelated gitlink without a `.gitmodules` entry, which can cause a submodule fetch warning.
+
 ## Production workflow
 
 1. An owner creates a tenant-owned site and completes the resumable 10-step wizard.
