@@ -115,7 +115,7 @@ const Domains = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex w-full max-w-[1300px] mx-auto flex-col">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 py-4 sm:py-6 px-4 sm:px-6 lg:px-8">
         <div>
@@ -301,7 +301,7 @@ const Domains = () => {
                                 {needsSetup 
                                   ? 'Setup required' 
                                   : isPending 
-                                    ? 'Deployment in progress (10 min - 1 hour)'
+                                    ? 'Deployment pending; check status'
                                     : `Purchased ${purchase.payment_date 
                                         ? format(new Date(purchase.payment_date), 'MMM d, yyyy')
                                         : format(new Date(purchase.created_at), 'MMM d, yyyy')

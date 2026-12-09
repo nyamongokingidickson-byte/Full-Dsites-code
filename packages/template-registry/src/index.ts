@@ -11,6 +11,8 @@ export interface TemplateDefinition {
     requiredScopes: DerivScope[];
     optionalFeatures: DerivFeature[];
     releaseStatus: 'draft' | 'approved' | 'deprecated' | 'disabled';
+    /** Public demonstration only; not a source for per-tenant deployment. */
+    previewUrl?: string;
 }
 
 export const TEMPLATE_REGISTRY: readonly TemplateDefinition[] = Object.freeze([
@@ -26,9 +28,27 @@ export const TEMPLATE_REGISTRY: readonly TemplateDefinition[] = Object.freeze([
         optionalFeatures: ['public_market_data', 'account_list', 'options_trading', 'markup_statistics'],
         releaseStatus: 'approved',
     },
+    {
+        id: 'kiptoo-trades',
+        version: 'preview',
+        name: 'Kiptoo Trades',
+        description: 'Preview the Dylan Trades trading site. Its runtime is not yet integrated for customer deployments.',
+        runtimePackage: 'kiptoo-trades',
+        supportedTradeTypes: ['options', 'bots'],
+        supportedPages: [],
+        requiredScopes: [],
+        optionalFeatures: [],
+        releaseStatus: 'draft',
+        previewUrl: 'https://kiptootrades.vercel.app/',
+    },
 ]);
 
 export function findTemplate(id: string, version?: string): TemplateDefinition | undefined {
     return TEMPLATE_REGISTRY.find(template => template.id === id && (!version || template.version === version));
+}
+
+/** Only approved, known versions may be selected for customer deployments. */
+export function canSelectTemplate(id: string, version: string): boolean {
+    return version.length > 0 && findTemplate(id, version)?.releaseStatus === 'approved';
 }
 

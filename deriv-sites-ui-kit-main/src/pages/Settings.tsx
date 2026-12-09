@@ -67,30 +67,31 @@ const Settings = () => {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8 max-w-2xl">
+    <div className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-8">
+      <div className="mb-6"><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">Workspace</p><h1 className="mt-2 text-2xl font-semibold text-foreground">Settings</h1><p className="mt-1 text-sm text-muted-foreground">Manage your account settings and preferences.</p></div>
       {/* Account Information Section */}
       <div className="rounded-xl border border-white/10 bg-panel-bg p-6 mb-6">
         <div className="flex items-center gap-3 mb-2">
           <User className="w-5 h-5 text-purple-glow" />
-          <h2 className="text-lg font-semibold text-white">Account Information</h2>
+          <h2 className="text-lg font-semibold text-foreground">Account Information</h2>
         </div>
         <p className="text-muted-foreground text-sm mb-6">View and update your account details</p>
 
         {/* Email Field */}
         <div className="mb-4">
-          <label className="text-sm text-white mb-2 block">Email</label>
+          <label className="text-sm text-foreground mb-2 block">Email</label>
           <Input
             type="email"
             value={user?.email || ""}
             disabled
-            className="bg-sidebar-bg border-white/10 text-white/70"
+            className="bg-sidebar-bg border-white/10 text-muted-foreground"
           />
           <p className="text-xs text-muted-foreground mt-1">Email cannot be changed</p>
         </div>
 
         {/* Display Name Field */}
         <div className="mb-4">
-          <label className="text-sm text-white mb-2 block">Display Name</label>
+          <label className="text-sm text-foreground mb-2 block">Display Name</label>
           {loading ? (
             <div className="h-10 bg-sidebar-bg border border-white/10 rounded-md flex items-center justify-center">
               <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
@@ -100,7 +101,7 @@ const Settings = () => {
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="bg-sidebar-bg border-white/10 text-white"
+              className="bg-sidebar-bg border-white/10 text-foreground"
               placeholder="Enter your display name"
             />
           )}
@@ -124,7 +125,7 @@ const Settings = () => {
       <div className="rounded-xl border border-white/10 bg-panel-bg p-6 mb-6">
         <div className="flex items-center gap-3 mb-2">
           <Key className="w-5 h-5 text-purple-glow" />
-          <h2 className="text-lg font-semibold text-white">Deriv API Integration</h2>
+          <h2 className="text-lg font-semibold text-foreground">Deriv API Integration</h2>
         </div>
         <p className="text-muted-foreground text-sm mb-4">Your connected Deriv application</p>
 
@@ -180,24 +181,24 @@ const Settings = () => {
       <div className="rounded-xl border border-white/10 bg-panel-bg p-6 mb-6">
         <div className="flex items-center gap-3 mb-2">
           <BarChart3 className="w-5 h-5 text-purple-glow" />
-          <h2 className="text-lg font-semibold text-white">Usage & Quota</h2>
+          <h2 className="text-lg font-semibold text-foreground">Usage & Quota</h2>
         </div>
         <p className="text-muted-foreground text-sm mb-6">Your current usage statistics</p>
 
         <div className="grid grid-cols-2 gap-4 mb-4">
           <div className="rounded-lg bg-sidebar-bg border border-white/10 p-4">
             <p className="text-muted-foreground text-sm mb-1">Sites Created</p>
-            <p className="text-2xl font-bold text-white">{sites.length}</p>
+            <p className="text-2xl font-bold text-foreground">{sites.length}</p>
           </div>
           <div className="rounded-lg bg-sidebar-bg border border-white/10 p-4">
             <p className="text-muted-foreground text-sm mb-1">Active Sites</p>
-            <p className="text-2xl font-bold text-white">{sites.filter(s => s.status === 'active').length}</p>
+            <p className="text-2xl font-bold text-foreground">{sites.filter(s => s.status === 'active').length}</p>
           </div>
         </div>
 
         <div className="flex items-center justify-between py-3 border-t border-white/10">
           <span className="text-muted-foreground text-sm">Site Quota</span>
-          <span className="text-white font-medium">{sites.length} / 5</span>
+          <span className="text-foreground font-medium">{sites.length} / 5</span>
         </div>
 
         <div className="flex items-center justify-between py-3 border-t border-white/10">

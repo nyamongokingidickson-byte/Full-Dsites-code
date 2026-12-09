@@ -117,12 +117,12 @@ const handler = async (req: Request): Promise<Response> => {
         <body>
           <div class="container">
             <div class="header">
-              <h1>🎉 Purchase Successful!</h1>
-              <p>Your domain has been registered</p>
+              <h1>Payment Received</h1>
+              <p>Domain registration requires separate confirmation</p>
             </div>
             <div class="content">
               <h2>Hello!</h2>
-              <p>Your domain purchase has been completed successfully. Here are your receipt details:</p>
+              <p>Your payment has been received. This receipt does not confirm domain registration or ownership. Please contact support to confirm registration. Here are your payment details:</p>
               
               <div class="receipt-box">
                 <div class="receipt-row">

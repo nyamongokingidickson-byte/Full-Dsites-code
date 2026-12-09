@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import DnsInstructions from "@/components/DnsInstructions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -152,7 +153,7 @@ const SiteRuntimeConfig = () => {
     enabled: !!siteId,
   });
 
-  const { data: integration } = useQuery({
+  const { data: integration, isLoading: integrationLoading, isError: integrationError } = useQuery({
     queryKey: ["site-integration", siteId],
     queryFn: () => getSiteIntegration(siteId),
     enabled: !!siteId,
@@ -722,7 +723,7 @@ const SiteRuntimeConfig = () => {
                 <Globe className="w-5 h-5 text-primary" />
                 Primary Domain
               </CardTitle>
-              <CardDescription>Basic hostname mapping used by the public runtime config endpoint.</CardDescription>
+              <CardDescription>Hostname mapping used by the public runtime config endpoint. The status below is a manual setting, not an automatic DNS or ownership check.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Field label="Hostname">
@@ -760,6 +761,7 @@ const SiteRuntimeConfig = () => {
                 <Switch checked={domainForm.is_primary ?? true} onCheckedChange={checked => setDomainForm(prev => ({ ...prev, is_primary: checked }))} />
               </div>
 
+              <DnsInstructions domain={domainForm.hostname} integration={integration} loading={integrationLoading} error={integrationError} siteId={siteId} theme="dark" />
               <div className="flex justify-end">
                 <Button onClick={() => domainMutation.mutate()} disabled={domainMutation.isPending}>
                   <Save className="w-4 h-4 mr-2" />
@@ -775,7 +777,7 @@ const SiteRuntimeConfig = () => {
             <CardHeader>
               <CardTitle className="text-foreground text-lg">Public Deriv App Settings</CardTitle>
               <CardDescription>
-                This section is for frontend-safe public app settings only. Private API tokens remain in the existing secure setup flow.
+                Use your own Deriv application details. These are public settings, not private API tokens. To update the full OAuth application used by the wizard, use site setup.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -989,7 +991,7 @@ const SiteRuntimeConfig = () => {
                   </div>
                   <div className="grid gap-3 p-4 sm:grid-cols-3">
                     {(toolsData?.installed.filter(item => item.enabled) || []).slice(0, 6).map(item => (
-                      <div key={item.id} className="rounded-lg border border-white/10 p-3 text-sm text-white" style={{ background: settingsForm.primary_color ? `${settingsForm.primary_color}22` : "#ffffff0d" }}>
+                      <div key={item.id} className="rounded-lg border border-white/10 p-3 text-sm text-foreground" style={{ background: settingsForm.primary_color ? `${settingsForm.primary_color}22` : "#ffffff0d" }}>
                         {item.tool.name}
                       </div>
                     ))}

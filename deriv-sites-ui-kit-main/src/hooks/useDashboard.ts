@@ -32,7 +32,7 @@ export interface DashboardStats {
 export function useDashboard() {
   const { user } = useAuth();
 
-  const { data: sites, isLoading: sitesLoading, refetch: refetchSites } = useQuery({
+  const { data: sites, isLoading: sitesLoading, isError: sitesError, refetch: refetchSites } = useQuery({
     queryKey: ['sites', user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -50,7 +50,7 @@ export function useDashboard() {
     enabled: !!user,
   });
 
-  const { data: subscription, isLoading: subscriptionLoading } = useQuery({
+  const { data: subscription, isLoading: subscriptionLoading, isError: subscriptionError } = useQuery({
     queryKey: ['subscription', user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -76,6 +76,8 @@ export function useDashboard() {
     subscription,
     stats,
     isLoading: sitesLoading || subscriptionLoading,
+    sitesError,
+    subscriptionError,
     refetch: refetchSites,
   };
 }

@@ -12,14 +12,14 @@ const plans: Array<{ key: Plan; title: string; price: string; helper: string; po
     title: "Partnership monthly",
     price: "17%",
     helper: "Monthly platform share after the website is ready.",
-    points: ["Best for lower upfront cost", "Setup proceeds before payment", "Final payment checkpoint remains required"],
+    points: ["Best for lower upfront cost", "Setup proceeds before payment", "Payment confirmation is separate"],
   },
   {
     key: "one_time",
     title: "One-time setup",
     price: "KES 25,000",
-    helper: "Single setup payment collected at the end.",
-    points: ["Best for established site owners", "No monthly platform share", "Final payment checkpoint remains required"],
+    helper: "One-time setup fee; payment requires separate confirmation.",
+    points: ["Best for established site owners", "No monthly platform share", "Payment confirmation is separate"],
   },
 ];
 
@@ -48,12 +48,12 @@ const DerivSitesOnboarding = () => {
             <div>
               <h1 className="text-2xl font-semibold tracking-normal">Start a customer site</h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Choose the commercial model now, then configure the site. Payment is collected only after brand, bots, tools and domain are ready.
+                Choose the commercial model now, then configure the site. Configure the site before arranging payment. Payment confirmation is not integrated into the wizard.
               </p>
             </div>
             <div className="rounded-md border border-slate-200 px-4 py-3 text-sm">
               <span className="text-slate-500">Payment timing</span>
-              <p className="font-semibold">End of wizard</p>
+              <p className="font-semibold">Separate confirmation</p>
             </div>
           </div>
 
@@ -99,13 +99,13 @@ const DerivSitesOnboarding = () => {
           <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 p-4 text-sm">
             <Checkbox checked={agreed} onCheckedChange={checked => setAgreed(checked === true)} className="mt-0.5" />
             <span className="text-slate-600">
-              I understand this creates a setup draft first. The selected payment option is confirmed at the final wizard step before publishing.
+              I understand this creates a setup draft first. The plan is saved in the site setup. Payment confirmation is not yet integrated into the wizard.
             </span>
           </label>
 
           <div className="mt-6 flex justify-end">
-            <Button disabled={!agreed} onClick={() => navigate("/domains")} className="rounded-md">
-              Continue to domain and site setup
+            <Button disabled={!agreed} onClick={() => navigate("/sites/new", { state: { plan: selectedPlan } })} className="rounded-md">
+              Continue to site setup
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </div>

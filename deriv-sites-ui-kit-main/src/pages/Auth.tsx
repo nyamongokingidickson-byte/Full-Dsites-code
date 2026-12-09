@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Bot, Check, Globe2, Loader2, Lock, Mail, ShieldCheck, Wand2, X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -33,17 +33,21 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState("login");
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(searchParams.get("mode") === "signup" || location.pathname === "/signup" ? "signup" : "login");
+  const [showForgotPassword, setShowForgotPassword] = useState(location.pathname === "/forgot-password");
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const devAuthEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_AUTH === "true";
   const { signIn, signUp, signInWithGoogle, resetPassword, user } = useAuth();
   const navigate = useNavigate();
+  const requestedPath = (location.state as { from?: string } | null)?.from;
+  const destination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//") ? requestedPath : "/";
   const { toast } = useToast();
 
   useEffect(() => {
-    if (user) navigate("/");
-  }, [user, navigate]);
+    if (user) navigate(destination, { replace: true });
+  }, [user, navigate, destination]);
 
   const validateInputs = (isSignUp = false) => {
     try {
@@ -74,7 +78,7 @@ export default function Auth() {
       return;
     }
     toast({ title: "Welcome back", description: "You are signed in to the site manager." });
-    navigate("/");
+    navigate(destination, { replace: true });
   };
 
   const handleSignUp = async (event: React.FormEvent) => {
@@ -94,7 +98,7 @@ export default function Auth() {
       return;
     }
     toast({ title: "Account Created", description: "Your account has been created successfully." });
-    navigate("/");
+    navigate(destination, { replace: true });
   };
 
   const handleGoogleSignIn = async () => {
@@ -124,12 +128,12 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
+    <div className="auth-page min-h-screen bg-slate-50 text-slate-950">
       <div className="grid min-h-screen lg:grid-cols-[1fr_480px]">
         <section className="hidden border-r border-slate-200 bg-white p-10 lg:flex lg:flex-col lg:justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-md bg-slate-950 text-white">
+              <div className="grid h-10 w-10 place-items-center rounded-md bg-emerald-900 text-white">
                 <Globe2 className="h-5 w-5" />
               </div>
               <div>
@@ -138,8 +142,8 @@ export default function Auth() {
               </div>
             </div>
             <div className="mt-20 max-w-xl">
-              <p className="mb-3 text-xs font-medium uppercase text-sky-700">Secure workspace</p>
-              <h2 className="text-5xl font-semibold tracking-normal">Manage hundreds of trader sites from one calm dashboard.</h2>
+              <p className="mb-3 text-xs font-medium uppercase text-emerald-700">Secure workspace</p>
+              <h2 className="text-5xl font-semibold tracking-normal">Your trading sites, all in one place.</h2>
               <p className="mt-5 text-base leading-7 text-slate-600">
                 Sign in to configure branding, free bots, Deriv tools, GitHub publishing and Netlify deployments for each customer website.
               </p>
@@ -166,10 +170,11 @@ export default function Auth() {
         <main className="flex items-center justify-center p-4 sm:p-6">
           <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-6">
-              <div className="mb-4 grid h-11 w-11 place-items-center rounded-md bg-slate-950 text-white lg:hidden">
+              <div className="mb-4 grid h-11 w-11 place-items-center rounded-md bg-emerald-900 text-white lg:hidden">
                 <Globe2 className="h-5 w-5" />
               </div>
-              <h2 className="text-2xl font-semibold">{showForgotPassword ? "Reset password" : "Sign in to Site Manager"}</h2>
+              <Link to="/" className="mb-5 inline-flex text-sm font-medium text-emerald-700 hover:underline">← Back to home</Link>
+              <h2 className="text-2xl font-semibold">{showForgotPassword ? "Reset password" : activeTab === "signup" ? "Create your account" : "Welcome back"}</h2>
               <p className="mt-1 text-sm text-slate-500">Access your customer sites, domains and publishing workflow.</p>
             </div>
 

@@ -43,6 +43,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
   const [view, setView] = useState<DialogView>('search');
   const [selectedDomain, setSelectedDomain] = useState<DomainResult | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [acknowledgedRegistration, setAcknowledgedRegistration] = useState(false);
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
@@ -89,13 +90,14 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
             organisation_id: organisationId,
             name: selectedDomain.domain.split('.')[0],
             domain_id: purchaseData?.id || null,
-            status: 'setup',
+            status: 'draft',
           })
           .select()
           .single();
 
         if (siteError) {
           console.error('Error creating site:', siteError);
+          toast.error('Payment received, but the site draft could not be created. Open Domains to continue setup.');
         } else if (siteData) {
           const { error: domainError } = await db.from('site_domains').insert({ site_id: siteData.id, hostname: selectedDomain.domain.toLowerCase(), is_primary: true, status: 'pending', is_verified: false });
           if (domainError) throw domainError;
@@ -103,6 +105,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
         }
       } catch (err) {
         console.error('Error in payment success handler:', err);
+        toast.error('Payment received, but site setup could not be completed. Contact support or continue from Domains.');
       }
     }
   }, [user, selectedDomain]);
@@ -179,6 +182,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
   };
 
   const handleBuy = (result: DomainResult) => {
+    setAcknowledgedRegistration(false);
     setSelectedDomain(result);
     setView('payment');
   };
@@ -188,6 +192,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
     setView('search');
     setSelectedDomain(null);
     setPhoneNumber("");
+    setAcknowledgedRegistration(false);
     setCurrentPurchaseId(null);
   };
 
@@ -278,6 +283,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
     setView('search');
     setSelectedDomain(null);
     setPhoneNumber("");
+    setAcknowledgedRegistration(false);
     setEmail("");
     setEmailError(null);
     setCurrentPurchaseId(null);
@@ -334,9 +340,9 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
           </DialogTitle>
           <DialogDescription className="sr-only">
             {view === 'search' 
-              ? 'Search for available domain names and purchase them'
+              ? 'Check estimated domain availability and contact support to confirm registration'
               : view === 'success'
-              ? 'Your domain purchase was successful'
+              ? 'Payment received; domain registration still needs confirmation'
               : view === 'failed'
               ? 'Your payment was not completed'
               : 'Enter your M-Pesa phone number to complete the purchase'
@@ -409,7 +415,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
                           </p>
                           {result.available ? (
                             <p className="text-xs sm:text-sm text-green-400">
-                              {result.premium ? 'Premium' : 'Available'}
+                              {result.premium ? 'Premium' : 'May be available'}
                             </p>
                           ) : (
                             <p className="text-xs sm:text-sm text-red-400">Taken</p>
@@ -423,7 +429,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
                             <p className="text-base sm:text-lg font-semibold text-foreground">
                               {result.price}
                             </p>
-                            <p className="text-xs text-muted-foreground">/ year</p>
+                            <p className="text-xs text-muted-foreground">/ year estimate</p>
                           </div>
                           <Button
                             onClick={() => handleBuy(result)}
@@ -454,7 +460,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
                     Enter a domain name to check availability
                   </p>
                   <p className="text-sm text-muted-foreground/70 mt-1">
-                    We'll show you pricing and alternatives
+                    Prices are estimates; registration must be confirmed separately.
                   </p>
                 </div>
               )}
@@ -483,6 +489,8 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
             )}
 
             <div className="space-y-4">
+              <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-200">The availability and price are estimates. Payment alone does not register the domain; confirm registration and the amount with support before paying.</div>
+              <label className="flex items-start gap-2 text-sm text-foreground"><input type="checkbox" checked={acknowledgedRegistration} onChange={event => setAcknowledgedRegistration(event.target.checked)} className="mt-1" /><span>I understand that domain registration is not automatic and must be confirmed separately.</span></label>
               <div className="flex items-center gap-3 p-3 rounded-lg bg-green-500/10 border border-green-500/20">
                 <div className="w-10 h-10 rounded-full bg-green-500/20 flex items-center justify-center">
                   <Phone className="w-5 h-5 text-green-400" />
@@ -543,7 +551,7 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
 
               <Button
                 onClick={handlePayment}
-                disabled={isProcessingPayment || !phoneNumber.trim()}
+                disabled={isProcessingPayment || !phoneNumber.trim() || !acknowledgedRegistration}
                 className="w-full btn-primary h-12 text-base"
               >
                 {isProcessingPayment ? (
@@ -617,10 +625,10 @@ const BuyDomainDialog = ({ open, onOpenChange }: BuyDomainDialogProps) => {
                 Payment Successful!
               </h3>
               <p className="text-muted-foreground text-center max-w-sm mb-2">
-                Congratulations! You now own <span className="text-foreground font-medium">{selectedDomain?.domain}</span>
+                Payment received for <span className="text-foreground font-medium">{selectedDomain?.domain}</span>. Domain registration and ownership must be confirmed separately.
               </p>
               <p className="text-sm text-muted-foreground text-center">
-                Now let's set up your Deriv trading site.
+                You can continue site setup while registration is confirmed.
               </p>
             </div>
 

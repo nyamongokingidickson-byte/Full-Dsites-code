@@ -36,11 +36,11 @@ const LandingHero = ({ onGetStarted }: LandingHeroProps) => {
               Site manager workflow
             </div>
             <h1 className="text-3xl font-semibold tracking-normal text-slate-950 sm:text-5xl">
-              Build each trader site first. Take payment at the end.
+              Build each trader site first.
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
               The manager now guides every customer through plan choice, branding, live preview,
-              free bot import, Deriv tools and domain setup before the final payment and publish step.
+              free bot import, Deriv tools and domain setup before reviewing the publish step. Setup payment requires separate confirmation.
             </p>
           </div>
           <Button onClick={onGetStarted} size="lg" className="h-11 rounded-md">
@@ -83,7 +83,7 @@ const LandingHero = ({ onGetStarted }: LandingHeroProps) => {
             <div>
               <h2 className="font-semibold text-emerald-950">What changed</h2>
               <div className="mt-3 grid gap-2 text-sm text-emerald-800 sm:grid-cols-2">
-                {["Two payment choices only", "Setup happens before payment", "Payment moved to final step", "GitHub and Netlify publish remains after payment"].map(item => (
+                {["Two plan choices", "Configure before publishing", "Payment confirmation is separate", "GitHub and Netlify integrations"].map(item => (
                   <div key={item} className="flex items-center gap-2"><Check className="h-4 w-4" />{item}</div>
                 ))}
               </div>

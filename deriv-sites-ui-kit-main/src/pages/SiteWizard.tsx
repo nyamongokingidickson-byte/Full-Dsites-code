@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -22,10 +23,13 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { requiredScopesForFeatures, SCOPE_REGISTRY } from "@reef-sites/deriv-auth";
-import { TEMPLATE_REGISTRY } from "@reef-sites/template-registry";
+import { canSelectTemplate, TEMPLATE_REGISTRY } from "@reef-sites/template-registry";
 import type { DerivFeature, ValidationIssue } from "@reef-sites/shared-types";
 import { toast } from "sonner";
 import AdminMarkupStats from "@/components/AdminMarkupStats";
+import DnsInstructions from "@/components/DnsInstructions";
+import { normalizeDomainInput } from "@/lib/dns-guidance";
+import { getSiteIntegration } from "@/lib/site-runtime-config";
 
 type CommercialPlan = "partnership_monthly" | "one_time";
 
@@ -177,6 +181,10 @@ const validateDraft = (draft: WizardDraft): ValidationIssue[] => {
   const block = (code: string, message: string, field?: string) => issues.push({ code, message, field, severity: "blocking" });
   const warn = (code: string, message: string, field?: string) => issues.push({ code, message, field, severity: "warning" });
 
+  if (!canSelectTemplate(draft.template.id, draft.template.version)) {
+    block("template_unavailable", "Choose an approved template before publishing. Preview-only templates cannot be deployed.", "template");
+  }
+
   if (draft.project.siteName.trim().length < 2) block("site_name_missing", "Site name is required.", "project.siteName");
   if (!emailPattern.test(draft.project.supportEmail)) block("support_email_invalid", "A valid support email is required.", "project.supportEmail");
   if (!hostnamePattern.test(draft.deployment.customDomain)) block("domain_invalid", "Enter a valid custom domain.", "deployment.customDomain");
@@ -225,6 +233,11 @@ const Field = ({ label, children, help }: { label: string; children: React.React
 const SiteWizard = () => {
   const { siteId = "" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialSelection = location.state as { initialPlan?: CommercialPlan; initialTemplate?: { id: string; version: string } } | null;
+  const initialPlan = initialSelection?.initialPlan;
+  const initialTemplateId = initialSelection?.initialTemplate?.id;
+  const initialTemplateVersion = initialSelection?.initialTemplate?.version;
   const { user } = useAuth();
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState<WizardDraft>(initialDraft);
@@ -232,7 +245,9 @@ const SiteWizard = () => {
   const [configurationId, setConfigurationId] = useState<string | null>(null);
   const [configurationVersion, setConfigurationVersion] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { data: hostingIntegration, isLoading: hostingLoading, isError: hostingError } = useQuery({ queryKey: ["site-integration", siteId], queryFn: () => getSiteIntegration(siteId), enabled: Boolean(siteId && user) });
   const replayingPublish = useRef(false);
   const issues = useMemo(() => validateDraft(draft), [draft]);
   const displayIssues = step < 10 ? issues.filter(issue => !issue.field?.startsWith("commercial.")) : issues;
@@ -243,7 +258,7 @@ const SiteWizard = () => {
   const ownerScopes = requiredScopes.filter(scope => scope === "application_read");
   const selectedPlan = draft.commercial.plan === "partnership_monthly"
     ? { title: "Partnership monthly", price: "17%", detail: "Monthly platform share after the site is live." }
-    : { title: "One-time setup", price: "KES 25,000", detail: "Single setup payment collected at the final step." };
+    : { title: "One-time setup", price: "KES 25,000", detail: "One-time setup plan; payment confirmation is not integrated here." };
 
   useEffect(() => {
     if (!siteId || !user) return;
@@ -255,25 +270,31 @@ const SiteWizard = () => {
         const { data: site, error } = await db.from("sites").select("*").eq("id", siteId).single();
         if (error) throw error;
         setOrganisationId(site.organisation_id);
-        const { data: configuration } = await db.from("site_configurations").select("*").eq("site_id", siteId).in("status", ["draft", "invalid", "valid"]).order("version", { ascending: false }).limit(1).maybeSingle();
+        const { data: configuration, error: configurationError } = await db.from("site_configurations").select("*").eq("site_id", siteId).in("status", ["draft", "invalid", "valid"]).order("version", { ascending: false }).limit(1).maybeSingle();
+        if (configurationError) throw configurationError;
         if (configuration?.configuration) {
           setDraft(normalizeDraft(configuration.configuration));
           setConfigurationId(configuration.id);
           setConfigurationVersion(configuration.version);
           setStep(Math.min(configuration.wizard_step || 1, steps.length));
         } else {
-          const [settings, domain, derivApp, bots, latestConfiguration] = await Promise.all([
+          const [settings, domain, derivApp, bots, latestConfiguration, purchase] = await Promise.all([
             db.from("site_settings").select("*").eq("site_id", siteId).maybeSingle(),
             db.from("site_domains").select("*").eq("site_id", siteId).order("is_primary", { ascending: false }).limit(1).maybeSingle(),
             db.from("site_deriv_apps").select("*").eq("site_id", siteId).maybeSingle(),
             db.from("site_bots_manifest").select("*").eq("site_id", siteId).order("display_order", { ascending: true }),
             db.from("site_configurations").select("version").eq("site_id", siteId).order("version", { ascending: false }).limit(1).maybeSingle(),
+            site.domain_id ? db.from("domain_purchases").select("domain_name").eq("id", site.domain_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
           ]);
+          const readError = [settings, domain, derivApp, bots, latestConfiguration, purchase].find(result => result.error)?.error;
+          if (readError) throw readError;
           setConfigurationVersion((latestConfiguration.data?.version || 0) + 1);
           setDraft(current => ({
             ...current,
+            commercial: { ...current.commercial, plan: initialPlan === "one_time" ? "one_time" : current.commercial.plan },
+            template: initialTemplateId && initialTemplateVersion && canSelectTemplate(initialTemplateId, initialTemplateVersion) ? { id: initialTemplateId, version: initialTemplateVersion } : current.template,
             project: { ...current.project, siteName: settings.data?.site_name || site.name, internalName: site.internal_name || site.name, description: site.description || "", language: site.default_language || "en", region: site.target_region || "" },
-            deployment: { ...current.deployment, customDomain: domain.data?.hostname || "" },
+            deployment: { ...current.deployment, customDomain: domain.data?.hostname || purchase.data?.domain_name || "" },
             branding: {
               ...current.branding,
               siteTitle: settings.data?.site_name || site.name,
@@ -300,12 +321,14 @@ const SiteWizard = () => {
           }));
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Unable to load the site wizard");
+        const message = error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String(error.message) : "Unable to load the site wizard";
+        setLoadError(message);
+        toast.error(message);
       } finally {
         setLoading(false);
       }
     })();
-  }, [siteId, user]);
+  }, [siteId, user, initialPlan, initialTemplateId, initialTemplateVersion]);
 
   const updateProject = (key: keyof WizardDraft["project"], value: string) => setDraft(current => ({ ...current, project: { ...current.project, [key]: value } }));
   const updateDeployment = (key: keyof WizardDraft["deployment"], value: string) => setDraft(current => ({ ...current, deployment: { ...current.deployment, [key]: value } }));
@@ -318,13 +341,14 @@ const SiteWizard = () => {
     if (!files?.length) return;
     const imported = await Promise.all(Array.from(files).map(async (file, index) => {
       const xmlContent = await file.text();
+      const safeFileName = `bot-${crypto.randomUUID()}.xml`;
       const name = file.name.replace(/\.(xml|txt)$/i, "").replace(/[-_]+/g, " ").trim() || file.name;
       return {
         id: `free-${crypto.randomUUID()}`,
         name,
         description: "Imported free bot",
-        fileName: file.name,
-        filePath: `free-bots/${file.name}`,
+        fileName: safeFileName,
+        filePath: `free-bots/${safeFileName}`,
         xmlContent,
         category: "free" as const,
         displayOrder: draft.bots.length + index,
@@ -348,6 +372,7 @@ const SiteWizard = () => {
       const db = supabase as any;
       const draftIssues = validateDraft(draftToSave);
       const draftScopes = requiredScopesForFeatures(Object.entries(draftToSave.features).filter(([, enabled]) => enabled).map(([key]) => key as DerivFeature));
+      const finalStatus = draftIssues.some(issue => issue.severity === "blocking") ? "invalid" : "valid";
       const payload = {
         organisation_id: organisationId,
         site_id: siteId,
@@ -355,7 +380,8 @@ const SiteWizard = () => {
         schema_version: 1,
         template_id: draftToSave.template.id,
         template_version: draftToSave.template.version,
-        status: draftIssues.some(issue => issue.severity === "blocking") ? "invalid" : "valid",
+        // Keep the draft unpublishable until all normalized writes succeed.
+        status: "invalid",
         wizard_step: nextStep,
         configuration: draftToSave,
         validation_result: { blocking: draftIssues.filter(issue => issue.severity === "blocking"), warnings: draftIssues.filter(issue => issue.severity === "warning"), checkedAt: new Date().toISOString() },
@@ -369,7 +395,7 @@ const SiteWizard = () => {
       setConfigurationId(data.id);
       setConfigurationVersion(data.version);
       const writes = [
-        db.from("sites").update({ name: draftToSave.project.siteName.trim(), internal_name: draftToSave.project.internalName.trim(), description: draftToSave.project.description.trim(), default_language: draftToSave.project.language, target_region: draftToSave.project.region || null, configuration_status: payload.status }).eq("id", siteId),
+        db.from("sites").update({ name: draftToSave.project.siteName.trim(), internal_name: draftToSave.project.internalName.trim(), description: draftToSave.project.description.trim(), default_language: draftToSave.project.language, target_region: draftToSave.project.region || null, configuration_status: "invalid" }).eq("id", siteId),
         db.from("site_settings").upsert({
           site_id: siteId,
           site_name: draftToSave.branding.siteTitle || draftToSave.project.siteName,
@@ -389,7 +415,13 @@ const SiteWizard = () => {
         db.from("site_deriv_apps").upsert({ site_id: siteId, deriv_app_id: draftToSave.deriv.appId || null, oauth_client_id: draftToSave.deriv.oauthClientId || null, redirect_uri: draftToSave.deriv.callbackUri || null, use_legacy_oauth_login: false, include_legacy_app_id_in_oauth: false }, { onConflict: "site_id" }),
       ];
       if (draftToSave.deployment.customDomain.trim()) {
-        writes.push(db.from("site_domains").upsert({ site_id: siteId, hostname: draftToSave.deployment.customDomain.trim().toLowerCase(), is_primary: true }, { onConflict: "hostname" }));
+        const hostname = draftToSave.deployment.customDomain.trim().toLowerCase();
+        const { data: existingDomain, error: domainError } = await db.from("site_domains").select("id, site_id").eq("hostname", hostname).maybeSingle();
+        if (domainError) throw domainError;
+        if (existingDomain && existingDomain.site_id !== siteId) throw new Error("This domain is already associated with another site.");
+        writes.push(existingDomain
+          ? db.from("site_domains").update({ is_primary: true }).eq("id", existingDomain.id).eq("site_id", siteId)
+          : db.from("site_domains").insert({ site_id: siteId, hostname, is_primary: true }));
       }
       if (draftToSave.deriv.appId.trim() && draftToSave.deriv.oauthClientId.trim() && draftToSave.deriv.callbackUri.trim()) {
         writes.push(db.from("deriv_applications").upsert({ organisation_id: organisationId, site_id: siteId, app_id: draftToSave.deriv.appId.trim(), oauth_client_id: draftToSave.deriv.oauthClientId.trim(), callback_uri: draftToSave.deriv.callbackUri.trim(), environment: draftToSave.deriv.environment, configured_scopes: draftScopes, markup_rate: draftToSave.deriv.markupRate ? Number(draftToSave.deriv.markupRate) : null, verification_status: "configured" }, { onConflict: "site_id" }));
@@ -397,7 +429,8 @@ const SiteWizard = () => {
       const results = await Promise.all(writes);
       const failedWrite = results.find(result => result.error);
       if (failedWrite?.error) throw failedWrite.error;
-      await db.from("site_bots_manifest").delete().eq("site_id", siteId);
+      const { error: deleteBotsError } = await db.from("site_bots_manifest").delete().eq("site_id", siteId);
+      if (deleteBotsError) throw deleteBotsError;
       if (draftToSave.bots.length) {
         const botRows = draftToSave.bots.map((bot, index) => ({
           site_id: siteId,
@@ -415,6 +448,12 @@ const SiteWizard = () => {
       if (draftToSave.deployment.customDomain.trim()) {
         const { error: demoteError } = await db.from("site_domains").update({ is_primary: false }).eq("site_id", siteId).neq("hostname", draftToSave.deployment.customDomain.trim().toLowerCase());
         if (demoteError) throw demoteError;
+      }
+      if (finalStatus === "valid") {
+        const { error: siteReadyError } = await db.from("sites").update({ configuration_status: "ready" }).eq("id", siteId);
+        if (siteReadyError) throw siteReadyError;
+        const { error: configReadyError } = await db.from("site_configurations").update({ status: "valid" }).eq("id", data.id);
+        if (configReadyError) throw configReadyError;
       }
       toast.success("Draft saved");
     } finally {
@@ -439,7 +478,7 @@ const SiteWizard = () => {
       await saveDraft(10);
       await invokePublish();
       localStorage.removeItem(publishQueueKey);
-      toast.success("Configuration committed. Netlify is building the site.");
+      toast.success("Configuration committed. Check deployment status for the build result.");
       navigate(`/sites/${siteId}/config`);
     } catch (error) {
       if (!navigator.onLine || (error instanceof Error && /fetch|network|offline/i.test(`${error.name} ${error.message}`))) {
@@ -506,6 +545,7 @@ const SiteWizard = () => {
   };
 
   if (loading) return <div className="flex-1 grid place-items-center"><Loader2 className="w-7 h-7 animate-spin" /></div>;
+  if (loadError) return <div className="flex-1 bg-slate-50 p-8 text-slate-950"><h1 className="text-xl font-semibold">Unable to load site setup</h1><p className="mt-2 text-sm">{loadError}</p><Button className="mt-4" onClick={() => navigate("/dashboard")}>Back to sites</Button></div>;
 
   return (
     <div className="flex-1 bg-slate-50 text-slate-950">
@@ -517,7 +557,7 @@ const SiteWizard = () => {
             </Button>
             <div>
               <h1 className="text-2xl font-semibold tracking-normal text-slate-950">Customer site wizard</h1>
-              <p className="mt-1 text-sm text-slate-500">Version {configurationVersion}. Build the site first, collect payment at the end, then publish to GitHub and Netlify.</p>
+              <p className="mt-1 text-sm text-slate-500">Version {configurationVersion}. Configure the site, then review payment and deployment status.</p>
             </div>
           </div>
           <div className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
@@ -549,12 +589,12 @@ const SiteWizard = () => {
               <section className="space-y-5">
                 <div>
                   <h2 className="text-xl font-semibold">Choose how this site pays</h2>
-                  <p className="mt-1 text-sm text-slate-500">Every customer chooses one of these two models, and payment is handled after configuration review.</p>
+                  <p className="mt-1 text-sm text-slate-500">Every customer chooses one of these two models, and payment needs separate confirmation after configuration review.</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   {[
                     { key: "partnership_monthly" as const, title: "Partnership monthly", price: "17%", caption: "Monthly platform share", points: ["Lower entry cost", "Good for testing a new community", "Pay after the website setup is ready"] },
-                    { key: "one_time" as const, title: "One-time setup", price: "KES 25,000", caption: "Single payment", points: ["No monthly platform percentage", "Best for established traders", "Payment still happens at the final step"] },
+                    { key: "one_time" as const, title: "One-time setup", price: "KES 25,000", caption: "Single payment", points: ["No monthly platform percentage", "Best for established traders", "Payment requires separate confirmation"] },
                   ].map(plan => (
                     <button
                       key={plan.key}
@@ -663,16 +703,26 @@ const SiteWizard = () => {
                   <p className="mt-1 text-sm text-slate-500">Templates decide which runtime and public pages the customer site receives.</p>
                 </div>
                 <div className="grid gap-4">
-                  {TEMPLATE_REGISTRY.map(template => (
-                    <button key={`${template.id}:${template.version}`} onClick={() => setDraft(current => ({ ...current, template: { id: template.id, version: template.version } }))} className={`rounded-lg border p-5 text-left ${draft.template.id === template.id ? "border-sky-500 bg-sky-50" : "border-slate-200"}`}>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <strong>{template.name}</strong>
-                        <span className="rounded bg-emerald-50 px-2 py-1 text-xs font-medium uppercase text-emerald-700">{template.releaseStatus}</span>
-                      </div>
-                      <p className="mt-2 text-sm text-slate-500">{template.description}</p>
-                      <p className="mt-3 text-xs text-slate-500">Version {template.version} · {template.supportedTradeTypes.join(", ")}</p>
-                    </button>
-                  ))}
+                  {TEMPLATE_REGISTRY.map(template => {
+                    const available = canSelectTemplate(template.id, template.version);
+                    const selected = draft.template.id === template.id && draft.template.version === template.version;
+                    return (
+                      <article key={`${template.id}:${template.version}`} className={`rounded-lg border p-5 ${selected ? "border-sky-500 bg-sky-50" : "border-slate-200"}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <strong>{template.name}</strong>
+                          <span className={`rounded px-2 py-1 text-xs font-medium uppercase ${available ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{available ? "Available" : "Preview only"}</span>
+                        </div>
+                        <p className="mt-2 text-sm text-slate-500">{template.description}</p>
+                        <p className="mt-3 text-xs text-slate-500">Version {template.version} · {template.supportedTradeTypes.join(", ")}</p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <button type="button" disabled={!available} aria-pressed={selected} onClick={() => setDraft(current => ({ ...current, template: { id: template.id, version: template.version } }))} className="rounded-md bg-slate-950 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-300">
+                            {selected ? "Selected" : available ? "Select template" : "Not deployable yet"}
+                          </button>
+                          {template.previewUrl ? <a href={template.previewUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">Open live preview</a> : null}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}
@@ -710,11 +760,11 @@ const SiteWizard = () => {
               <section className="space-y-5">
                 <div>
                   <h2 className="text-xl font-semibold">Deriv app and trading tools</h2>
-                  <p className="mt-1 text-sm text-slate-500">Select only the tools the site needs. Required Deriv scopes update automatically.</p>
+                  <p className="mt-1 text-sm text-slate-500">Use your own Deriv application details for this site. Select the tools you need; required scopes update automatically. Do not enter passwords or API tokens here.</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Field label="Deriv App ID">{input(draft.deriv.appId, value => updateDeriv("appId", value))}</Field>
-                  <Field label="OAuth client ID">{input(draft.deriv.oauthClientId, value => updateDeriv("oauthClientId", value))}</Field>
+                  <Field label="Your Deriv App ID" help="Enter the App ID issued for your own Deriv application.">{input(draft.deriv.appId, value => updateDeriv("appId", value))}</Field>
+                  <Field label="Your OAuth client ID" help="Enter the client ID registered for this application; both fields are required by the existing integration.">{input(draft.deriv.oauthClientId, value => updateDeriv("oauthClientId", value))}</Field>
                   <Field label="Environment">
                     <select className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={draft.deriv.environment} onChange={event => updateDeriv("environment", event.target.value)}>
                       <option value="production">Production</option>
@@ -755,17 +805,18 @@ const SiteWizard = () => {
             {step === 7 ? (
               <section className="space-y-5">
                 <div>
-                  <h2 className="text-xl font-semibold">Domain and callback</h2>
-                  <p className="mt-1 text-sm text-slate-500">Domain setup comes after branding and bots so the user knows what they are launching before DNS work starts.</p>
+                  <h2 className="text-xl font-semibold">Your domain and callback URL</h2>
+                  <p className="mt-1 text-sm text-slate-500">Enter a domain you control. Register the exact callback URL below in your own Deriv application; this manager does not create or register your Deriv app.</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Field label="Temporary subdomain">{input(draft.deployment.subdomain, value => updateDeployment("subdomain", value))}</Field>
-                  <Field label="Custom domain">{input(draft.deployment.customDomain, value => updateDeployment("customDomain", value.toLowerCase()))}</Field>
-                  <Field label="Production branch">{input(draft.deployment.branch, value => updateDeployment("branch", value))}</Field>
-                  <Field label="Output directory">{input(draft.deployment.outputDirectory, value => updateDeployment("outputDirectory", value))}</Field>
-                  <Field label="Exact registered callback URL" help={`Register https://${draft.deployment.customDomain || "your-domain"}/api/deriv-oauth-callback in Deriv.`}>{input(draft.deriv.callbackUri, value => updateDeriv("callbackUri", value))}</Field>
-                  <Field label="Provider">{input("Netlify", () => {})}</Field>
+                  <Field label="Your site domain or URL" help="Enter a hostname or an origin such as https://example.com. Do not include a path.">
+                    <Input value={draft.deployment.customDomain} placeholder="example.com" autoCapitalize="none" spellCheck={false} onChange={event => updateDeployment("customDomain", event.target.value)} onBlur={() => { const domain = normalizeDomainInput(draft.deployment.customDomain); if (domain) updateDeployment("customDomain", domain); }} />
+                  </Field>
+                  <Field label="Your registered Deriv callback URL" help="This must exactly match the HTTPS callback registered in your Deriv application.">{input(draft.deriv.callbackUri, value => updateDeriv("callbackUri", value), "url")}</Field>
                 </div>
+                {normalizeDomainInput(draft.deployment.customDomain) ? <div className="rounded-md border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><p className="font-medium">Callback URL to register in Deriv</p><code className="mt-2 block break-all">https://{normalizeDomainInput(draft.deployment.customDomain)}/api/deriv-oauth-callback</code><button type="button" className="mt-2 font-medium underline" onClick={() => updateDeriv("callbackUri", `https://${normalizeDomainInput(draft.deployment.customDomain)}/api/deriv-oauth-callback`)}>Use this callback URL</button></div> : null}
+                <p className="text-xs leading-5 text-slate-500">The current deployment integration uses Netlify and its server-configured repository and build settings. A domain saved here is not proof of ownership, DNS connection, or SSL readiness.</p>
+                <DnsInstructions domain={draft.deployment.customDomain} integration={hostingIntegration} loading={hostingLoading} error={hostingError} siteId={siteId} />
               </section>
             ) : null}
 
@@ -805,7 +856,7 @@ const SiteWizard = () => {
                   <div className="rounded-md border border-slate-200 p-4"><span className="text-xs text-slate-500">Domain</span><p className="font-medium">{draft.deployment.customDomain || "Not set"}</p></div>
                 </div>
                 <div className="space-y-2">
-                  {displayIssues.length === 0 ? <div className="flex gap-2 text-emerald-700"><Check className="h-4 w-4" />Configuration checks passed. Continue to payment.</div> : null}
+                  {displayIssues.length === 0 ? <div className="flex gap-2 text-emerald-700"><Check className="h-4 w-4" />Configuration checks passed. Review the final step.</div> : null}
                   {displayIssues.map(issue => <div key={`${issue.code}:${issue.field}`} className={`flex gap-2 rounded-md border p-3 text-sm ${issue.severity === "blocking" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}><AlertCircle className="h-4 w-4 shrink-0" />{issue.message}</div>)}
                 </div>
               </section>
@@ -815,7 +866,7 @@ const SiteWizard = () => {
               <section className="space-y-5">
                 <div>
                   <h2 className="text-xl font-semibold">Payment and publish</h2>
-                  <p className="mt-1 text-sm text-slate-500">Collect the selected payment details now. After this, publishing creates the GitHub commit and Netlify deploy.</p>
+                  <p className="mt-1 text-sm text-slate-500">Save the selected plan and contact details. This wizard does not collect or verify setup payment; domain payments are separate. Publishing commits configuration and requires a separately provisioned hosting project.</p>
                 </div>
                 <div className="rounded-lg border border-sky-200 bg-sky-50 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -826,20 +877,21 @@ const SiteWizard = () => {
                     <div className="text-3xl font-semibold text-slate-950">{selectedPlan.price}</div>
                   </div>
                 </div>
+                <div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Setup payment confirmation is not connected here. Do not assume that saving this form means a payment has been made.</div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field label="Payment email">{input(draft.commercial.paymentEmail, value => updateCommercial("paymentEmail", value), "email")}</Field>
                   <Field label="M-Pesa phone number">{input(draft.commercial.paymentPhone, value => updateCommercial("paymentPhone", value), "tel")}</Field>
                 </div>
                 <label className="flex items-start gap-3 rounded-md border border-slate-200 p-4 text-sm">
                   <input type="checkbox" checked={draft.commercial.acceptedTerms} onChange={event => updateCommercial("acceptedTerms", event.target.checked)} className="mt-1" />
-                  <span>I confirm the customer has accepted the {selectedPlan.title.toLowerCase()} payment terms and the site should be published after payment confirmation.</span>
+                  <span>I confirm the customer has accepted the {selectedPlan.title.toLowerCase()} terms. This does not confirm payment.</span>
                 </label>
                 <div className="space-y-2">
                   {issues.map(issue => <div key={`${issue.code}:${issue.field}`} className={`flex gap-2 rounded-md border p-3 text-sm ${issue.severity === "blocking" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}><AlertCircle className="h-4 w-4 shrink-0" />{issue.message}</div>)}
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  <Button onClick={() => saveDraft(10)} variant="outline"><Save className="mr-2 h-4 w-4" />Save payment state</Button>
-                  <Button onClick={publish} disabled={saving || issues.some(issue => issue.severity === "blocking")}><CreditCard className="mr-2 h-4 w-4" />Publish after payment</Button>
+                  <Button onClick={() => void saveDraft(10).catch(error => toast.error(error?.message || "Could not save draft"))} disabled={saving} variant="outline"><Save className="mr-2 h-4 w-4" />Save draft</Button>
+                  <Button onClick={publish} disabled={saving || issues.some(issue => issue.severity === "blocking")}><CreditCard className="mr-2 h-4 w-4" />Commit configuration</Button>
                   <Button variant="ghost" onClick={() => navigate(`/sites/${siteId}/config`)}>Deployment status</Button>
                 </div>
               </section>
@@ -850,8 +902,8 @@ const SiteWizard = () => {
         <div className="mt-6 flex justify-between">
           <Button variant="outline" disabled={step === 1} onClick={() => setStep(value => Math.max(1, value - 1))}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
           <div className="flex gap-2">
-            <Button variant="ghost" disabled={saving} onClick={() => saveDraft(step)}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}<span className="ml-2">Save draft</span></Button>
-            {step < steps.length ? <Button onClick={async () => { await saveDraft(step + 1); setStep(value => Math.min(steps.length, value + 1)); }}>Continue<ArrowRight className="ml-2 h-4 w-4" /></Button> : null}
+            <Button variant="ghost" disabled={saving} onClick={() => void saveDraft(step).catch(error => toast.error(error?.message || "Could not save draft"))}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}<span className="ml-2">Save draft</span></Button>
+            {step < steps.length ? <Button disabled={saving} onClick={async () => { try { await saveDraft(step + 1); setStep(value => Math.min(steps.length, value + 1)); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save draft"); } }}>Continue<ArrowRight className="ml-2 h-4 w-4" /></Button> : null}
           </div>
         </div>
       </div>

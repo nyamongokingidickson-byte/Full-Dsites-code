@@ -111,7 +111,7 @@ const ApiPlatforms = () => {
 
   if (platforms.length === 0) {
     return (
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex w-full max-w-[1300px] mx-auto flex-col">
         <header className="py-4 sm:py-6 px-4 sm:px-6 lg:px-8">
           <h1 className="text-lg sm:text-2xl font-semibold text-foreground">API Platforms</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">Manage your white-label platforms</p>

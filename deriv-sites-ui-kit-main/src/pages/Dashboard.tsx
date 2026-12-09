@@ -9,7 +9,7 @@ import { toast } from "sonner";
 const Dashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { sites, subscription, isLoading } = useDashboard();
+  const { sites, subscription, isLoading, sitesError, subscriptionError, refetch } = useDashboard();
   const [showSetupNotification, setShowSetupNotification] = useState(false);
 
   useEffect(() => {
@@ -39,18 +39,21 @@ const Dashboard = () => {
     : null;
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex w-full max-w-[1300px] mx-auto flex-col">
       {/* Header */}
       <header className="py-4 sm:py-6 px-4 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-lg sm:text-2xl font-semibold text-foreground">Dashboard</h1>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[.15em] text-primary">Workspace</p>
+          <h1 className="text-2xl font-semibold text-foreground">Registered sites</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            Quick overview of your sites
+            Your sites, configuration, and deployment status.
           </p>
         </div>
       </header>
 
       <div className="flex-1 px-4 sm:px-6 lg:px-8 pb-8 space-y-6">
+        {sitesError && <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">Could not load your sites. <button onClick={() => refetch()} className="font-semibold underline">Try again</button></div>}
+        {subscriptionError && <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">Could not load subscription details.</div>}
         {/* Pending Sites Notification */}
         {(pendingSites.length > 0 || showSetupNotification) && (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
@@ -66,8 +69,7 @@ const Dashboard = () => {
                   }
                 </h3>
                 <p className="text-sm text-muted-foreground">
-                  Your site will go live within <span className="text-amber-400 font-medium">10 minutes to 1 hour</span>.
-                  You'll be notified once it's live.
+                  Check the deployment status for updates. Publishing does not guarantee that the site is live.
                 </p>
                 {pendingSites.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -122,26 +124,28 @@ const Dashboard = () => {
         {/* Stats Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           {/* Active Sites */}
-          <div className="p-4 sm:p-5 rounded-xl bg-panel-bg border border-white/10">
+          <div className="workspace-stat p-4 sm:p-5 rounded-xl border border-white/10">
             <div className="flex items-center gap-2 sm:gap-3 mb-2 sm:mb-3">
               <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/20 flex items-center justify-center">
                 <Globe className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
               </div>
               <span className="text-xs sm:text-sm text-muted-foreground">Active Sites</span>
             </div>
-            <p className="text-xl sm:text-2xl font-bold text-foreground">{activeSites}</p>
-            <p className="text-xs text-muted-foreground">{sites.length} total sites</p>
+            <p className="text-xl sm:text-2xl font-bold text-foreground">{sitesError ? "—" : activeSites}</p>
+            <p className="text-xs text-muted-foreground">{sitesError ? 'Sites unavailable' : `${sites.length} total sites`}</p>
           </div>
 
           {/* One-time setup - Days to Expire */}
-          <div className="p-4 sm:p-5 rounded-xl bg-panel-bg border border-white/10">
+          <div className="workspace-stat p-4 sm:p-5 rounded-xl border border-white/10">
             <div className="flex items-center gap-2 sm:gap-3 mb-2 sm:mb-3">
               <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
                 <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
               </div>
               <span className="text-xs sm:text-sm text-muted-foreground">One-time Setup</span>
             </div>
-            {subscription?.plan_type === 'onetime' ? (
+            {subscriptionError ? (
+              <p className="text-sm text-amber-200">Unavailable</p>
+            ) : subscription?.plan_type === 'onetime' ? (
               <>
                 <p className="text-xl sm:text-2xl font-bold text-foreground">
                   {daysToExpire !== null ? `${daysToExpire} days` : 'Lifetime'}
@@ -161,7 +165,7 @@ const Dashboard = () => {
 
         <section className="space-y-3">
           <div className="flex items-center justify-between"><div><h2 className="text-lg font-semibold">Your sites</h2><p className="text-xs text-muted-foreground">Configuration, deployment, and live-site access.</p></div><button className="text-sm text-primary" onClick={() => navigate('/domains')}>Manage domains</button></div>
-          {sites.length === 0 ? <div className="rounded-xl border border-white/10 bg-panel-bg p-6 text-sm text-muted-foreground">No sites yet. Buy or connect a domain to start the guided setup.</div> : <div className="grid md:grid-cols-2 gap-3">{sites.map(site => <article key={site.id} className="rounded-xl border border-white/10 bg-panel-bg p-4 space-y-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-medium">{site.name}</h3><p className="text-xs text-muted-foreground mt-1">Configuration: {site.configuration_status || 'legacy'}{site.active_configuration_version ? ` · v${site.active_configuration_version}` : ''}</p></div><span className={`rounded-full px-2 py-1 text-xs ${site.status === 'active' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{site.status}</span></div><div className="flex flex-wrap gap-2"><button className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" onClick={() => navigate(`/sites/${site.id}/wizard`)}><Settings2 className="w-3.5 h-3.5" />Configure</button><button className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" onClick={() => navigate(`/sites/${site.id}/config`)}><Rocket className="w-3.5 h-3.5" />Deployments</button>{site.status === 'active' && site.domain_purchases?.domain_name && <a className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" href={`https://${site.domain_purchases.domain_name}`} target="_blank" rel="noreferrer"><ExternalLink className="w-3.5 h-3.5" />Open site</a>}</div></article>)}</div>}
+          {sitesError ? null : sites.length === 0 ? <div className="workspace-banner rounded-xl border border-white/10 p-10 sm:p-14 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#a39bec]/20 text-primary"><Globe className="h-6 w-6" /></div><h3 className="mt-4 text-base font-semibold text-foreground">No sites yet</h3><p className="mt-2 text-sm text-muted-foreground">Choose a template and connect a domain to start your site.</p><button onClick={() => navigate('/builder')} className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#aaa3f2] px-5 text-xs font-semibold text-[#17152f] hover:bg-[#c1bcff]">Explore templates</button></div> : <div className="grid md:grid-cols-2 gap-3">{sites.map(site => <article key={site.id} className="rounded-xl border border-white/10 bg-panel-bg p-4 space-y-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-medium">{site.name}</h3><p className="text-xs text-muted-foreground mt-1">Configuration: {site.configuration_status || 'legacy'}{site.active_configuration_version ? ` · v${site.active_configuration_version}` : ''}</p></div><span className={`rounded-full px-2 py-1 text-xs ${site.status === 'active' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{site.status}</span></div><div className="flex flex-wrap gap-2"><button className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" onClick={() => navigate(`/sites/${site.id}/wizard`)}><Settings2 className="w-3.5 h-3.5" />Configure</button><button className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" onClick={() => navigate(`/sites/${site.id}/config`)}><Rocket className="w-3.5 h-3.5" />Deployments</button>{site.status === 'active' && site.domain_purchases?.domain_name && <a className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs" href={`https://${site.domain_purchases.domain_name}`} target="_blank" rel="noreferrer"><ExternalLink className="w-3.5 h-3.5" />Open site</a>}</div></article>)}</div>}
         </section>
       </div>
     </div>

@@ -198,7 +198,7 @@ const XMLBots = () => {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8">
+    <div className="flex-1 w-full max-w-[1300px] mx-auto p-4 sm:p-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
         <div className="flex items-center gap-4">
@@ -206,7 +206,7 @@ const XMLBots = () => {
             <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-purple-glow" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-white">XML Trading Bots</h1>
+            <h1 className="text-xl sm:text-2xl font-semibold text-foreground">XML Trading Bots</h1>
             <p className="text-muted-foreground text-xs sm:text-sm">View and manage your trading bots per site</p>
           </div>
         </div>
@@ -227,16 +227,16 @@ const XMLBots = () => {
               placeholder="Search by bot name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-sidebar-bg border-white/10 text-white placeholder:text-muted-foreground"
+              className="pl-10 bg-sidebar-bg border-white/10 text-foreground placeholder:text-muted-foreground"
             />
           </div>
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-muted-foreground hidden sm:block" />
             <Select value={selectedSiteId} onValueChange={setSelectedSiteId}>
-              <SelectTrigger className="w-full sm:w-48 bg-sidebar-bg border-white/10 text-white">
+              <SelectTrigger className="w-full sm:w-48 bg-sidebar-bg border-white/10 text-foreground">
                 <SelectValue placeholder="All Sites" />
               </SelectTrigger>
-              <SelectContent className="bg-panel-bg border-white/10">
+              <SelectContent className="workspace-theme bg-panel-bg border-white/10">
                 <SelectItem value="all">All Sites</SelectItem>
                 {configuredSites.map(site => (
                   <SelectItem key={site.id} value={site.id}>
@@ -318,7 +318,7 @@ const XMLBots = () => {
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-purple-glow/10 flex items-center justify-center mb-6 animate-pulse-subtle">
             <Bot className="w-8 h-8 sm:w-10 sm:h-10 text-purple-glow" />
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">
+          <h2 className="text-lg sm:text-xl font-semibold text-foreground mb-2">
             {selectedSiteId === "all" ? "No bots uploaded yet" : "No bots for this site"}
           </h2>
           <p className="text-muted-foreground text-center max-w-md text-sm sm:text-base">

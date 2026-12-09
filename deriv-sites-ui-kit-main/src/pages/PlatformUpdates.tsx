@@ -10,7 +10,7 @@ const PlatformUpdates = () => {
             <Bell className="w-6 h-6 text-purple-glow" />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold text-white">Platform Updates</h1>
+            <h1 className="text-2xl font-semibold text-foreground">Platform Updates</h1>
             <p className="text-muted-foreground text-sm">Stay informed about the latest platform changes</p>
           </div>
         </div>
@@ -27,7 +27,7 @@ const PlatformUpdates = () => {
         <div className="w-20 h-20 rounded-2xl bg-purple-glow/10 flex items-center justify-center mb-6 animate-pulse-subtle">
           <Bell className="w-10 h-10 text-purple-glow" />
         </div>
-        <h2 className="text-xl font-semibold text-white mb-2">No updates yet</h2>
+        <h2 className="text-xl font-semibold text-foreground mb-2">No updates yet</h2>
         <p className="text-muted-foreground text-center max-w-md">
           Future platform updates, new features, and important announcements will appear here. Check back soon!
         </p>
